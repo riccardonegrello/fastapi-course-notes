@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+
+# Ambienti virtuali
+.venv/
+venv/
+
+# Segreti e config locali
+.env
+
+# Editor
+.vscode/
+
+# Materiale copiato dal corso di Corey Schafer (non pubblicato)
+templates/
+static/
+snippets.txt
