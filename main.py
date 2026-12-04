@@ -1,7 +1,10 @@
-from fastapi import FastAPI, Request # to create a fastapi app and to handle requests
+from fastapi import FastAPI, Request, HTTPException, status # to create a fastapi app and to handle requests
+from fastapi.exceptions import RequestValidationError #handle validation errors
+from fastapi.responses import JSONResponse # to handle JSON response
 from fastapi.responses import HTMLResponse # to add html response to the endpoint
 from fastapi.staticfiles import StaticFiles 
 from fastapi.templating import Jinja2Templates # to use jinja2 to handle html responses
+from starlette.exceptions import HTTPException as StarletteHTTPException #FastAPI is based on Starlette for error handling
 
 app = FastAPI()
 
@@ -45,12 +48,61 @@ elif using_jinja2_templates:
         return templates.TemplateResponse(request, "home.html", {"posts": posts, "title": "Home"})
 
 
-@app.get("/api/posts")
+@app.get("/api/posts") #this will consume the API
 def get_posts():
     return posts
 
-@app.get("/posts/{post_id}")
-def get_post_page(post_id: int):
+@app.get("/posts/{post_id}", include_in_schema = False) #fronted for people looking into the site
+def post_page(request: Request, post_id: int):
     for post in posts:
-        if post["id"]== post_id:
-            return post
+        if post.get("id")== post_id:
+            title = post['title'][:50]
+            return templates.TemplateResponse(request, "post.html", {"post": post, "title": title})
+    # return {"error": {"post not found"}} #because otherwise we would get code 200 which means "OK" but it's not
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+
+
+@app.exception_handler(StarletteHTTPException)
+def general_http_exception_handler(request: Request, exception: StarletteHTTPException):
+    message = (
+        exception.detail
+        if exception.detail
+        else "An error occurred. Please check your request and try again."
+    )
+
+    if request.url.path.startswith("/api"):
+        return JSONResponse(
+            status_code=exception.status_code,
+            content={"detail": message},
+        )
+
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        {
+            "status_code": exception.status_code,
+            "title": exception.status_code,
+            "message": message,
+        },
+        status_code=exception.status_code,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+def validation_exception_handler(request: Request, exception: RequestValidationError):
+    if request.url.path.startswith("/api"):
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": exception.errors()},
+        )
+
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        {
+            "status_code": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "title": status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "message": "Invalid request. Please check your input and try again.",
+        },
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+    )
