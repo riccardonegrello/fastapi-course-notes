@@ -5,6 +5,7 @@ from fastapi.responses import HTMLResponse # to add html response to the endpoin
 from fastapi.staticfiles import StaticFiles 
 from fastapi.templating import Jinja2Templates # to use jinja2 to handle html responses
 from starlette.exceptions import HTTPException as StarletteHTTPException #FastAPI is based on Starlette for error handling
+from schemas import PostCreate, PostResponse
 
 app = FastAPI()
 
@@ -31,24 +32,16 @@ posts: list[dict] = [
     },
 ]
 
-using_html_response = False
-using_jinja2_templates = not using_html_response
-
-if using_html_response:
-    #decorator to define a route for the root endpoint
-    @app.get("/", response_class=HTMLResponse, include_in_schema=False) #to hide the directory from the docs we can use include_in_schema=False
-    @app.get("/posts", response_class=HTMLResponse, include_in_schema=False) #we want to return html response for this endpoint as well we can stack decorators to def
-    def home(request: Request):
-        return f"<h1>{posts[0]['title']}</h1>"
-
-elif using_jinja2_templates:
-    @app.get("/", include_in_schema=False, name="home")
-    @app.get("/posts", include_in_schema=False, name="posts")
-    def home(request: Request):
-        return templates.TemplateResponse(request, "home.html", {"posts": posts, "title": "Home"})
+@app.get("/", include_in_schema=False, name="home")
+@app.get("/posts", include_in_schema=False, name="posts")
+def home(request: Request):
+    return templates.TemplateResponse(
+        request, 
+        "home.html", 
+        {"posts": posts, "title": "title"})
 
 
-@app.get("/api/posts") #this will consume the API
+@app.get("/api/posts", response_model=list[PostResponse]) # adding response_model -> pydantic will check the post to match our schema and doc will show the same structure. Also filtered out data, not accidentaly exposing data
 def get_posts():
     return posts
 
@@ -57,9 +50,37 @@ def post_page(request: Request, post_id: int):
     for post in posts:
         if post.get("id")== post_id:
             title = post['title'][:50]
-            return templates.TemplateResponse(request, "post.html", {"post": post, "title": title})
+            return templates.TemplateResponse(request, 
+                                              "post.html", 
+                                              {"post": post, "title": title})
+    # return {"error": {"post not found"}} #because otherwise we would get code 200 which means "OK" but it's not
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, 
+                        detail="Post not found")
+
+@app.get("/api/posts/{post_id}", response_model=PostResponse)
+def get_post(post_id: int):
+    for post in posts:
+        if post.get("id")== post_id:
+            return post
     # return {"error": {"post not found"}} #because otherwise we would get code 200 which means "OK" but it's not
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
+
+@app.post(
+    "/api/posts",
+    response_model=PostResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_post(post: PostCreate):
+    new_id = max(p["id"] for p in posts) + 1 if posts else 1 #temporary dummy data
+    new_post = {
+        "id": new_id,
+        "author": post.author,
+        "title": post.title,
+        "content": post.content,
+        "date_posted": "April 23, 2025",
+    }
+    posts.append(new_post)
+    return new_post
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -106,3 +127,4 @@ def validation_exception_handler(request: Request, exception: RequestValidationE
         },
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
     )
+
