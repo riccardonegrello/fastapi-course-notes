@@ -16,3 +16,6 @@ venv/
 templates/
 static/
 snippets.txt
+
+#Database creato
+blog.db
